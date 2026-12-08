@@ -173,7 +173,21 @@ for attempt in $(seq 1 30); do
   sleep 2
 done
 if ! curl -fsS -u "scout:$CLOUD_DESKTOP_PASSWORD" "$TUNNEL_URL/api/health" >/dev/null 2>&1; then
-  echo "Cloud desktop health check failed. Check agent.log, nginx and cloudflared logs."
+  echo "Cloud desktop health check failed. Capturing local service diagnostics..."
+  echo "--- Agent direct health (127.0.0.1:8787) ---"
+  curl -sS --max-time 8 -i http://127.0.0.1:8787/api/health || true
+  echo
+  echo "--- Nginx health (127.0.0.1:6080) ---"
+  curl -sS --max-time 8 -u "scout:$CLOUD_DESKTOP_PASSWORD" -i http://127.0.0.1:6080/api/health || true
+  echo
+  echo "--- Public tunnel health ---"
+  curl -sS --max-time 12 -u "scout:$CLOUD_DESKTOP_PASSWORD" -i "$TUNNEL_URL/api/health" || true
+  echo
+  echo "--- Agent log ---"; tail -n 120 "$RUNNER_TEMP/agent.log" || true
+  echo "--- Nginx error log ---"; sudo tail -n 80 /var/log/nginx/error.log || true
+  echo "--- Panel log ---"; tail -n 60 "$RUNNER_TEMP/panel.log" || true
+  echo "--- Chrome log ---"; tail -n 60 "$RUNNER_TEMP/chrome.log" || true
+  echo "--- Cloudflared log ---"; tail -n 80 "$RUNNER_TEMP/cloudflared.log" || true
   exit 1
 fi
 
