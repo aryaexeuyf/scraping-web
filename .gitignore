@@ -1,0 +1,11 @@
+.venv/
+.venv-cloud/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+scout-output/
+scout-chrome-profile/
+scout-profile.ssp
+*.tar.gz
+*.log

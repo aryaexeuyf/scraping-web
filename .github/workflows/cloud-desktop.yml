@@ -1,0 +1,163 @@
+name: ScoutScrape Cloud Desktop
+
+on:
+  workflow_dispatch:
+    inputs:
+      session_minutes:
+        description: "How long to keep the cloud desktop online"
+        required: true
+        type: choice
+        default: "300"
+        options:
+          - "60"
+          - "120"
+          - "180"
+          - "240"
+          - "300"
+      restore_run_id:
+        description: "Optional previous Cloud Desktop run ID. Leave blank to restore the latest successful profile."
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: scout-cloud-desktop
+  cancel-in-progress: false
+
+jobs:
+  cloud-desktop:
+    name: Start virtual Chrome desktop
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      PROFILE_DIR: ${{ runner.temp }}/scout-chrome-profile
+      CLOUD_DESKTOP_PASSWORD: ${{ secrets.CLOUD_DESKTOP_PASSWORD }}
+      PROFILE_ENCRYPTION_KEY: ${{ secrets.PROFILE_ENCRYPTION_KEY }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install profile encryption dependency
+        run: python -m pip install "cryptography>=44,<47"
+
+      - name: Validate secrets and restore browser profile
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESTORE_RUN_ID: ${{ inputs.restore_run_id }}
+        run: |
+          set -Eeuo pipefail
+          pass_len=$(printf '%s' "$CLOUD_DESKTOP_PASSWORD" | wc -c)
+          key_len=$(printf '%s' "$PROFILE_ENCRYPTION_KEY" | wc -c)
+          if [[ $pass_len -lt 16 || "$CLOUD_DESKTOP_PASSWORD" == *:* || "$CLOUD_DESKTOP_PASSWORD" == *$'\n'* ]]; then
+            echo "::error::Add CLOUD_DESKTOP_PASSWORD as a secret (16+ characters, no colon or newlines)."
+            exit 1
+          fi
+          if [[ $key_len -lt 20 ]]; then
+            echo "::error::Add PROFILE_ENCRYPTION_KEY as a secret (20+ characters)."
+            exit 1
+          fi
+          mkdir -p "$PROFILE_DIR"
+          if [[ -z "$RESTORE_RUN_ID" ]]; then
+            RESTORE_RUN_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cloud-desktop.yml/runs?branch=main&status=success&per_page=20" --jq '.workflow_runs[0].id // empty' || true)
+          fi
+          if [[ -n "$RESTORE_RUN_ID" ]]; then
+            echo "Attempting to restore encrypted profile from run $RESTORE_RUN_ID"
+            mkdir -p "$RUNNER_TEMP/profile-restore"
+            if gh run download "$RESTORE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "ScoutScrape-Encrypted-Profile" --dir "$RUNNER_TEMP/profile-restore"; then
+              encrypted_file=$(find "$RUNNER_TEMP/profile-restore" -maxdepth 2 -type f -name "scout-profile.ssp" -print -quit)
+              if [[ -n "$encrypted_file" ]]; then
+                python scripts/profile_store.py decrypt "$encrypted_file" "$PROFILE_DIR"
+                echo "Profile restore completed."
+              else
+                echo "No encrypted browser profile found in selected run. Starting with a new profile."
+              fi
+            else
+              echo "Previous profile artifact is unavailable. Starting with a new profile."
+            fi
+          else
+            echo "No previous successful cloud desktop run. Starting with a new profile."
+          fi
+
+      - name: Start Chrome desktop, remote mirror and controller
+        id: desktop
+        env:
+          SESSION_MINUTES: ${{ inputs.session_minutes }}
+        run: |
+          chmod +x scripts/start-cloud-desktop.sh
+          scripts/start-cloud-desktop.sh
+
+      - name: Keep cloud desktop online
+        if: steps.desktop.outcome == 'success'
+        env:
+          SESSION_MINUTES: ${{ inputs.session_minutes }}
+        run: |
+          set -Eeuo pipefail
+          total_seconds=$((SESSION_MINUTES * 60))
+          elapsed=0
+          echo "Cloud desktop is online. Use the Stop session button in the dashboard for a clean shutdown."
+          while [[ $elapsed -lt $total_seconds ]]; do
+            if [[ -f "$RUNNER_TEMP/scout-desktop-stop" ]]; then
+              echo "Stop request received. Saving browser profile."
+              break
+            fi
+            sleep 10
+            elapsed=$((elapsed + 10))
+          done
+          echo "Desktop session window has ended."
+
+      - name: Stop Chrome and encrypt browser profile
+        id: save-profile
+        if: always() && steps.desktop.outcome == 'success'
+        run: |
+          set -Eeuo pipefail
+          if [[ -f "$RUNNER_TEMP/chrome.pid" ]]; then
+            chrome_pid=$(cat "$RUNNER_TEMP/chrome.pid")
+            kill -TERM "$chrome_pid" 2>/dev/null || true
+          fi
+          pkill -TERM -u "$USER" -f -- "$PROFILE_DIR" 2>/dev/null || true
+          sleep 5
+          python scripts/profile_store.py encrypt "$PROFILE_DIR" "$RUNNER_TEMP/scout-profile.ssp"
+
+      - name: Upload encrypted Chrome profile
+        if: always() && steps.save-profile.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ScoutScrape-Encrypted-Profile
+          path: ${{ runner.temp }}/scout-profile.ssp
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload session diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ScoutScrape-Session-Diagnostics
+          path: |
+            ${{ runner.temp }}/chrome.log
+            ${{ runner.temp }}/agent.log
+            ${{ runner.temp }}/cloudflared.log
+            ${{ runner.temp }}/nginx-scout.conf
+            ${{ runner.temp }}/x11vnc.log
+            ${{ runner.temp }}/websockify.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Session summary
+        if: always()
+        run: |
+          {
+            echo
+            echo "### Profile persistence"
+            echo "The profile archive is encrypted before it is uploaded. The next session restores the latest successful artifact automatically."
+            echo
+            echo "To end early, use the Stop session button in the cloud dashboard. Wait for the workflow to finish and upload the profile artifact before starting another session."
+          } >> "$GITHUB_STEP_SUMMARY"
