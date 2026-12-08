@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "ScoutScrape",
+  "version": "1.0.0",
+  "description": "Browser scraper ringan untuk klik, isi form, ekstrak data, dan screenshot halaman yang sedang dibuka.",
+  "permissions": ["activeTab", "scripting", "downloads"],
+  "background": {
+    "service_worker": "service-worker.js"
+  },
+  "action": {
+    "default_title": "ScoutScrape",
+    "default_popup": "popup.html"
+  }
+}

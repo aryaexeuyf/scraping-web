@@ -1,0 +1,41 @@
+name: Build ScoutScrape Extension
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "browser-scraper/**"
+      - ".github/workflows/build-browser-scraper.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Package Chrome extension
+        run: |
+          cd browser-scraper
+          zip -r ../ScoutScrape-extension.zip . \
+            -x "README.md" "runner.py" "requirements.txt" "example.json"
+
+      - name: Upload extension ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: ScoutScrape-Chrome-Extension
+          path: ScoutScrape-extension.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload source bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ScoutScrape-Source
+          path: browser-scraper/
+          if-no-files-found: error
+          retention-days: 30

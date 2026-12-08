@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ScoutScrape</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand-mark">S</div>
+      <div class="brand-copy">
+        <h1>ScoutScrape</h1>
+        <p>Browser extraction toolkit</p>
+      </div>
+      <span class="version">v1.0</span>
+    </header>
+
+    <section class="page-card">
+      <div class="eyebrow">ACTIVE TAB</div>
+      <div id="pageTitle" class="page-title">Membaca tab...</div>
+      <div id="pageUrl" class="page-url">-</div>
+      <button id="refreshTab" class="icon-button" type="button" title="Refresh info">↻</button>
+    </section>
+
+    <section class="section">
+      <div class="section-heading">
+        <span class="section-number">01</span>
+        <div>
+          <h2>Quick actions</h2>
+          <p>Aksi langsung ke halaman aktif</p>
+        </div>
+      </div>
+      <label class="field-label" for="selector">CSS selector</label>
+      <input id="selector" class="field" type="text" spellcheck="false" placeholder="#search, input[name='q'], .card">
+      <label class="field-label" for="value">Value untuk form</label>
+      <input id="value" class="field" type="text" placeholder="Teks yang akan diisikan">
+      <div class="action-grid">
+        <button id="clickBtn" class="action-button" type="button"><span>↗</span> Klik elemen</button>
+        <button id="fillBtn" class="action-button" type="button"><span>✎</span> Isi kolom</button>
+        <button id="textBtn" class="action-button" type="button"><span>≡</span> Ambil teks</button>
+        <button id="shotBtn" class="action-button" type="button"><span>▣</span> Screenshot</button>
+        <button id="linksBtn" class="action-button" type="button"><span>⌁</span> Ekstrak link</button>
+        <button id="tableBtn" class="action-button" type="button"><span>▦</span> Ekstrak tabel</button>
+      </div>
+    </section>
+
+    <section class="section plan-section">
+      <div class="section-heading">
+        <span class="section-number">02</span>
+        <div>
+          <h2>Automation sequence</h2>
+          <p>Jalankan beberapa aksi berurutan</p>
+        </div>
+      </div>
+      <textarea id="plan" class="field code-field" spellcheck="false">[
+  { "type": "fill", "selector": "input[name='q']", "value": "ScoutScrape" },
+  { "type": "wait", "seconds": 1 },
+  { "type": "extract_text", "selector": "main" },
+  { "type": "screenshot" }
+]</textarea>
+      <p class="hint">Tipe aksi: click, fill, wait, screenshot, extract_text, extract_links, extract_table, scroll, select.</p>
+      <button id="runPlan" class="primary-button" type="button">▶ Jalankan sequence</button>
+    </section>
+
+    <section class="result-section">
+      <div class="result-head">
+        <div>
+          <div class="eyebrow">OUTPUT</div>
+          <h2>Activity log</h2>
+        </div>
+        <button id="clearLog" class="text-button" type="button">Clear</button>
+      </div>
+      <div id="status" class="status"><span class="status-dot"></span> Siap digunakan</div>
+      <pre id="output" class="output">Belum ada hasil. Pilih aksi di atas.</pre>
+      <button id="downloadJson" class="secondary-button" type="button" disabled>↓ Export hasil JSON</button>
+    </section>
+
+    <footer>
+      <span>Local-first · No account required</span>
+      <span>ScoutScrape</span>
+    </footer>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

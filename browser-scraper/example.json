@@ -1,0 +1,18 @@
+{
+  "url": "https://example.com",
+  "allowed_domains": ["example.com"],
+  "actions": [
+    {
+      "type": "extract_text",
+      "selector": "main"
+    },
+    {
+      "type": "extract_links"
+    },
+    {
+      "type": "screenshot",
+      "name": "example-page.png",
+      "full_page": true
+    }
+  ]
+}
