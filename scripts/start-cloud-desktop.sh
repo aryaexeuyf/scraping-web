@@ -153,18 +153,35 @@ echo $! > "$RUNNER_TEMP/panel.pid"
 
 curl -fsSL "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb" -o "$RUNNER_TEMP/cloudflared.deb"
 sudo dpkg -i "$RUNNER_TEMP/cloudflared.deb"
-nohup cloudflared tunnel --no-autoupdate --url http://127.0.0.1:6080 >"$RUNNER_TEMP/cloudflared.log" 2>&1 &
-echo $! > "$RUNNER_TEMP/cloudflared.pid"
-
 TUNNEL_URL=""
-for attempt in $(seq 1 90); do
-  TUNNEL_URL="$(grep -Eo 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' "$RUNNER_TEMP/cloudflared.log" | head -n 1 || true)"
+# Quick Tunnels can be temporarily rate-limited by Cloudflare (HTTP 429).
+# Retry provisioning with increasing delays instead of failing on the first response.
+for tunnel_attempt in 1 2 3 4; do
+  : > "$RUNNER_TEMP/cloudflared.log"
+  nohup cloudflared tunnel --no-autoupdate --url http://127.0.0.1:6080 >"$RUNNER_TEMP/cloudflared.log" 2>&1 &
+  echo $! > "$RUNNER_TEMP/cloudflared.pid"
+
+  for attempt in $(seq 1 60); do
+    TUNNEL_URL="$(grep -Eo 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' "$RUNNER_TEMP/cloudflared.log" | head -n 1 || true)"
+    if [[ -n "$TUNNEL_URL" ]]; then break; fi
+    if ! kill -0 "$(cat "$RUNNER_TEMP/cloudflared.pid")" 2>/dev/null; then break; fi
+    sleep 2
+  done
   if [[ -n "$TUNNEL_URL" ]]; then break; fi
-  sleep 2
+
+  echo "Cloudflare Quick Tunnel attempt $tunnel_attempt/4 did not get a URL."
+  tail -n 20 "$RUNNER_TEMP/cloudflared.log" || true
+  kill "$(cat "$RUNNER_TEMP/cloudflared.pid")" 2>/dev/null || true
+  if [[ "$tunnel_attempt" -lt 4 ]]; then
+    wait_seconds=$((tunnel_attempt * 20))
+    echo "Waiting ${wait_seconds}s before retry..."
+    sleep "$wait_seconds"
+  fi
 done
 if [[ -z "$TUNNEL_URL" ]]; then
-  echo "Cloudflare Quick Tunnel URL was not detected."
-  tail -n 80 "$RUNNER_TEMP/cloudflared.log" || true
+  echo "Cloudflare Quick Tunnel could not be provisioned after 4 attempts. Cloudflare returned a rate-limit or provisioning error (often HTTP 429)."
+  echo "Wait before starting another run, or configure a named Cloudflare Tunnel and provide its token as a repository secret."
+  tail -n 100 "$RUNNER_TEMP/cloudflared.log" || true
   exit 1
 fi
 
