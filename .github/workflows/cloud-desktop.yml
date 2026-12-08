@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 350
     env:
-      PROFILE_DIR: ${{ runner.temp }}/scout-chrome-profile
+      PROFILE_DIR: ${{ github.workspace }}/.scout-chrome-profile
       CLOUD_DESKTOP_PASSWORD: ${{ secrets.CLOUD_DESKTOP_PASSWORD }}
       PROFILE_ENCRYPTION_KEY: ${{ secrets.PROFILE_ENCRYPTION_KEY }}
 
